@@ -1,0 +1,26 @@
+# Example: Basic GCP Authentication
+name: Basic GCP Authentication
+on: [push]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # Required for WIF
+      contents: read    # Required for actions/checkout
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Authenticate to GCP
+        uses: your-org/gcp-federation-action@v1
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      
+      - name: List compute instances
+        run: gcloud compute instances list
+      
+      - name: Get project info
+        run: gcloud config get-value project

@@ -1,0 +1,153 @@
+name: GCP Workload Identity Federation
+description: "Secure GCP authentication using Workload Identity Federation with optional Artifact Registry and GKE setup"
+
+inputs:
+  gcp_project_id:
+    description: "GCP project ID"
+    required: true
+  gcp_project_number:
+    description: "GCP project number (required for WIF)"
+    required: false
+  workload_identity_pool:
+    description: "WIF pool name (will auto-generate if not provided)"
+    required: false
+  workload_identity_provider:
+    description: "WIF provider ID (will auto-generate if not provided)"
+    required: false
+  service_account:
+    description: "Service account email for WIF or full JSON for legacy auth"
+    required: true
+  enable_artifact_registry:
+    description: "Enable Docker authentication to Artifact Registry"
+    required: false
+    default: "false"
+  artifact_registry_location:
+    description: "Artifact Registry location (e.g., us-central1)"
+    required: false
+  enable_gke_auth:
+    description: "Enable GKE cluster authentication and kubectl context setup"
+    required: false
+    default: "false"
+  gke_cluster_name:
+    description: "GKE cluster name (required if enable_gke_auth is true)"
+    required: false
+  gke_cluster_location:
+    description: "GKE cluster location (required if enable_gke_auth is true)"
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      run: |
+        if [ "${{ inputs.enable_artifact_registry }}" = "true" ] && [ -z "${{ inputs.artifact_registry_location }}" ]; then
+          echo "::error::artifact_registry_location is required when enable_artifact_registry is true"
+          exit 1
+        fi
+        
+        if [ "${{ inputs.enable_gke_auth }}" = "true" ]; then
+          if [ -z "${{ inputs.gke_cluster_name }}" ]; then
+            echo "::error::gke_cluster_name is required when enable_gke_auth is true"
+            exit 1
+          fi
+          if [ -z "${{ inputs.gke_cluster_location }}" ]; then
+            echo "::error::gke_cluster_location is required when enable_gke_auth is true"
+            exit 1
+          fi
+        fi
+        
+        if [ "${{ inputs.enable_artifact_registry }}" = "false" ] && [ "${{ inputs.enable_gke_auth }}" = "false" ]; then
+          echo "Warning: Neither Artifact Registry nor GKE auth is enabled. This action will only perform GCP authentication."
+        fi
+
+    - name: Set WIF parameters
+      shell: bash
+      run: |
+        echo "🔧 Setting Workload Identity Federation parameters..."
+
+        PROJECT_NUMBER="${{ inputs.gcp_project_number || 'NOT_PROVIDED' }}"
+        echo "PROJECT_NUMBER=${PROJECT_NUMBER}" >> $GITHUB_ENV
+
+        if [ -n "${{ inputs.workload_identity_pool }}" ]; then
+          echo "WIF_POOL=${{ inputs.workload_identity_pool }}" >> $GITHUB_ENV
+        else
+          echo "WIF_POOL=gh-pool-${{ inputs.gcp_project_id }}-v1" >> $GITHUB_ENV
+        fi
+
+        if [ -n "${{ inputs.workload_identity_provider }}" ]; then
+          echo "WIF_PROVIDER=${{ inputs.workload_identity_provider }}" >> $GITHUB_ENV
+        else
+          if [ "$PROJECT_NUMBER" != "NOT_PROVIDED" ]; then
+            echo "WIF_PROVIDER=projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/gh-pool-${{ inputs.gcp_project_id }}-v1/providers/gh-prov-${{ inputs.gcp_project_id }}-v1" >> $GITHUB_ENV
+          else
+            echo "WIF_PROVIDER=projects/YOUR_PROJECT_NUMBER/locations/global/workloadIdentityPools/gh-pool-${{ inputs.gcp_project_id }}-v1/providers/gh-prov-${{ inputs.gcp_project_id }}-v1" >> $GITHUB_ENV
+          fi
+        fi
+
+    - name: Determine GCP authentication method
+      shell: bash
+      run: |
+        echo "🔍 Determining GCP authentication method..."
+        
+        # Check if service_account contains JSON (legacy) or email (WIF)
+        if echo "${{ inputs.service_account }}" | jq -e . >/dev/null 2>&1; then
+          echo "GCP_AUTH_METHOD=legacy" >> $GITHUB_ENV
+          echo "📝 Using legacy service account JSON authentication"
+        elif [[ "${{ inputs.service_account }}" == *"@"* ]]; then
+          if [ "${{ inputs.gcp_project_number }}" = "" ]; then
+            echo "::error::gcp_project_number is required for Workload Identity Federation"
+            exit 1
+          fi
+          echo "GCP_AUTH_METHOD=wif" >> $GITHUB_ENV
+          echo "🔐 Using Workload Identity Federation"
+        else
+          echo "::error::service_account must be either a valid email for WIF or valid JSON for legacy auth"
+          exit 1
+        fi
+
+    - name: Authenticate to GCP using Workload Identity Federation
+      if: env.GCP_AUTH_METHOD == 'wif'
+      uses: google-github-actions/auth@v2
+      with:
+        project_id: ${{ inputs.gcp_project_id }}
+        workload_identity_provider: ${{ env.WIF_PROVIDER }}
+        service_account: ${{ inputs.service_account }}
+        create_credentials_file: true
+        export_environment_variables: true
+        token_format: 'access_token'
+
+    - name: Authenticate to GCP using legacy credentials
+      if: env.GCP_AUTH_METHOD == 'legacy'
+      uses: google-github-actions/auth@v2
+      with:
+        credentials_json: ${{ inputs.service_account }}
+
+    - name: Set up Google Cloud SDK
+      uses: google-github-actions/setup-gcloud@v2
+
+    - name: Verify GCP authentication
+      shell: bash
+      run: |
+        echo "🔍 Verifying GCP authentication..."
+        gcloud auth list --filter=status:ACTIVE --format="value(account)" | head -1
+        gcloud config get-value project
+        echo "✅ GCP authentication successful"
+
+    - name: Configure Docker for Artifact Registry
+      if: ${{ inputs.enable_artifact_registry == 'true' }}
+      shell: bash
+      run: |
+        echo "🐳 Configuring Docker for Artifact Registry"
+        gcloud auth configure-docker ${{ inputs.artifact_registry_location }}-docker.pkg.dev
+
+    - name: Set up GKE credentials and context
+      if: ${{ inputs.enable_gke_auth == 'true' }}
+      uses: google-github-actions/get-gke-credentials@v2
+      with:
+        cluster_name: ${{ inputs.gke_cluster_name }}
+        location: ${{ inputs.gke_cluster_location }}
+
+branding:
+  icon: 'cloud'
+  color: 'blue'

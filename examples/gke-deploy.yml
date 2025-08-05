@@ -1,0 +1,34 @@
+# Example: Deploy to GKE Cluster
+name: Deploy to GKE
+on: [push]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Authenticate to GCP and GKE
+        uses: your-org/gcp-federation-action@v1
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          enable_gke_auth: true
+          gke_cluster_name: production-cluster
+          gke_cluster_location: us-central1-a
+      
+      - name: Deploy to Kubernetes
+        run: |
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/service.yaml
+          kubectl rollout status deployment/my-app
+      
+      - name: Verify deployment
+        run: |
+          kubectl get pods -l app=my-app
+          kubectl get services my-app

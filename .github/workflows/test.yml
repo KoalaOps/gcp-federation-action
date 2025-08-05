@@ -1,0 +1,231 @@
+name: Test GCP Federation Action
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-wif-auth:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test WIF authentication
+        uses: ./
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+      
+      - name: Verify GCP authentication
+        run: |
+          gcloud auth list --filter=status:ACTIVE --format="value(account)"
+          gcloud config get-value project
+          echo "✅ GCP WIF authentication successful"
+
+  test-legacy-auth:
+    runs-on: ubuntu-latest
+    
+    # Only run if legacy credentials are available
+    if: ${{ secrets.GCP_SA_KEY != '' }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test legacy authentication
+        uses: ./
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          service_account: ${{ secrets.GCP_SA_KEY }}
+      
+      - name: Verify legacy authentication
+        run: |
+          gcloud auth list --filter=status:ACTIVE --format="value(account)"
+          gcloud config get-value project
+          echo "✅ GCP legacy authentication successful"
+
+  test-artifact-registry:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    # Only run if Artifact Registry location is available
+    if: ${{ secrets.ARTIFACT_REGISTRY_LOCATION != '' }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test GCP auth with Artifact Registry
+        uses: ./
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          enable_artifact_registry: true
+          artifact_registry_location: ${{ secrets.ARTIFACT_REGISTRY_LOCATION }}
+      
+      - name: Verify Artifact Registry configuration
+        run: |
+          gcloud auth list
+          docker --version
+          echo "✅ Artifact Registry authentication successful"
+
+  test-gke-auth:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    # Only run if GKE cluster info is available
+    if: ${{ secrets.GKE_CLUSTER_NAME != '' && secrets.GKE_CLUSTER_LOCATION != '' }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test GCP auth with GKE setup
+        uses: ./
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          enable_gke_auth: true
+          gke_cluster_name: ${{ secrets.GKE_CLUSTER_NAME }}
+          gke_cluster_location: ${{ secrets.GKE_CLUSTER_LOCATION }}
+      
+      - name: Verify GKE context
+        run: |
+          kubectl config current-context
+          kubectl cluster-info
+          echo "✅ GKE authentication successful"
+
+  test-combined:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    # Only run if both Artifact Registry and GKE are available
+    if: ${{ secrets.ARTIFACT_REGISTRY_LOCATION != '' && secrets.GKE_CLUSTER_NAME != '' && secrets.GKE_CLUSTER_LOCATION != '' }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test combined GCP features
+        uses: ./
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          enable_artifact_registry: true
+          artifact_registry_location: ${{ secrets.ARTIFACT_REGISTRY_LOCATION }}
+          enable_gke_auth: true
+          gke_cluster_name: ${{ secrets.GKE_CLUSTER_NAME }}
+          gke_cluster_location: ${{ secrets.GKE_CLUSTER_LOCATION }}
+      
+      - name: Verify combined setup
+        run: |
+          gcloud auth list
+          kubectl config current-context
+          docker --version
+          echo "✅ Combined Artifact Registry and GKE authentication successful"
+
+  test-validation:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test input validation - missing Artifact Registry location
+        uses: ./
+        continue-on-error: true
+        id: test-ar-fail
+        with:
+          gcp_project_id: test-project
+          gcp_project_number: 123456789012
+          service_account: test@test.iam.gserviceaccount.com
+          enable_artifact_registry: true
+          # Missing artifact_registry_location should cause failure
+      
+      - name: Verify Artifact Registry validation failed
+        if: steps.test-ar-fail.outcome == 'success'
+        run: |
+          echo "❌ Test should have failed due to missing Artifact Registry location"
+          exit 1
+      
+      - name: Test input validation - missing GKE cluster name
+        uses: ./
+        continue-on-error: true
+        id: test-gke-name-fail
+        with:
+          gcp_project_id: test-project
+          gcp_project_number: 123456789012
+          service_account: test@test.iam.gserviceaccount.com
+          enable_gke_auth: true
+          gke_cluster_location: us-central1-a
+          # Missing gke_cluster_name should cause failure
+      
+      - name: Verify GKE cluster name validation failed
+        if: steps.test-gke-name-fail.outcome == 'success'
+        run: |
+          echo "❌ Test should have failed due to missing GKE cluster name"
+          exit 1
+      
+      - name: Test input validation - missing GKE cluster location
+        uses: ./
+        continue-on-error: true
+        id: test-gke-location-fail
+        with:
+          gcp_project_id: test-project
+          gcp_project_number: 123456789012
+          service_account: test@test.iam.gserviceaccount.com
+          enable_gke_auth: true
+          gke_cluster_name: test-cluster
+          # Missing gke_cluster_location should cause failure
+      
+      - name: Verify GKE cluster location validation failed
+        if: steps.test-gke-location-fail.outcome == 'success'
+        run: |
+          echo "❌ Test should have failed due to missing GKE cluster location"
+          exit 1
+      
+      - name: Validation tests passed
+        run: echo "✅ Input validation working correctly"
+
+  test-auth-method-detection:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Test WIF auth detection
+        uses: ./
+        continue-on-error: true
+        id: test-wif-detection
+        with:
+          gcp_project_id: test-project
+          service_account: test@test.iam.gserviceaccount.com
+          # Missing gcp_project_number should cause WIF to fail
+      
+      - name: Verify WIF detection failed properly
+        if: steps.test-wif-detection.outcome == 'success'
+        run: |
+          echo "❌ Test should have failed due to missing project number for WIF"
+          exit 1
+      
+      - name: Auth method detection tests passed
+        run: echo "✅ Authentication method detection working correctly"

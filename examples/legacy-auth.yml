@@ -1,0 +1,24 @@
+# Example: Legacy Authentication with Service Account JSON
+name: Legacy Authentication
+on: [push]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Authenticate to GCP (Legacy)
+        uses: your-org/gcp-federation-action@v1
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          service_account: ${{ secrets.GCP_SA_KEY }}  # JSON key
+          enable_artifact_registry: true
+          artifact_registry_location: us-central1
+      
+      - name: Build and push Docker image
+        run: |
+          docker build -t my-app .
+          docker tag my-app:latest us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:latest
+          docker push us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:latest

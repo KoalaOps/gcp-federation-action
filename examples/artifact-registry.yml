@@ -1,0 +1,33 @@
+# Example: Build and Push to Artifact Registry
+name: Build and Push to Artifact Registry
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Authenticate to GCP and Artifact Registry
+        uses: your-org/gcp-federation-action@v1
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          enable_artifact_registry: true
+          artifact_registry_location: us-central1
+      
+      - name: Build Docker image
+        run: |
+          docker build -t my-app .
+          docker tag my-app:latest us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:${{ github.sha }}
+          docker tag my-app:latest us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:latest
+      
+      - name: Push to Artifact Registry
+        run: |
+          docker push us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:${{ github.sha }}
+          docker push us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:latest

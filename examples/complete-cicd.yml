@@ -1,0 +1,45 @@
+# Example: Complete CI/CD Pipeline (Build, Push, Deploy)
+name: Complete CI/CD Pipeline
+on: [push]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Authenticate to GCP, Artifact Registry, and GKE
+        uses: your-org/gcp-federation-action@v1
+        with:
+          gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
+          gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          enable_artifact_registry: true
+          artifact_registry_location: us-central1
+          enable_gke_auth: true
+          gke_cluster_name: production-cluster
+          gke_cluster_location: us-central1-a
+      
+      - name: Build and tag Docker image
+        run: |
+          docker build -t my-app .
+          docker tag my-app:latest us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:${{ github.sha }}
+      
+      - name: Push image to Artifact Registry
+        run: |
+          docker push us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:${{ github.sha }}
+      
+      - name: Deploy to GKE
+        run: |
+          kubectl set image deployment/my-app \
+            container=us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/my-repo/my-app:${{ github.sha }}
+          kubectl rollout status deployment/my-app
+      
+      - name: Verify deployment
+        run: |
+          kubectl get pods -l app=my-app
+          echo "Deployment completed successfully!"
