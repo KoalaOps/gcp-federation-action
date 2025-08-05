@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Authenticate to GCP
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: my-project-id
           gcp_project_number: 123456789012
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Authenticate to GCP and Artifact Registry
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: my-project-id
           gcp_project_number: 123456789012
@@ -93,7 +93,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Authenticate to GCP and GKE
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: my-project-id
           gcp_project_number: 123456789012
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Authenticate to GCP, Artifact Registry, and GKE
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: my-project-id
           gcp_project_number: 123456789012
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Authenticate to GCP (Legacy)
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: my-project-id
           service_account: ${{ secrets.GCP_SA_KEY }}  # JSON key
@@ -255,11 +255,11 @@ Bind for specific repository (recommended):
 ```bash
 gcloud iam service-accounts add-iam-policy-binding gh-deploy@my-project-id.iam.gserviceaccount.com \
   --role="roles/iam.workloadIdentityUser" \
-  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/gh-pool-my-project-v1/attribute.repository/your-org/your-repo"
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/gh-pool-my-project-v1/attribute.repository/KoalaOps/your-repo"
 
 gcloud iam service-accounts add-iam-policy-binding gh-deploy@my-project-id.iam.gserviceaccount.com \
   --role="roles/iam.serviceAccountTokenCreator" \
-  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/gh-pool-my-project-v1/attribute.repository/your-org/your-repo"
+  --member="principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/gh-pool-my-project-v1/attribute.repository/KoalaOps/your-repo"
 ```
 
 ### 7. Configure GitHub Secrets

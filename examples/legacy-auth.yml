@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       
       - name: Authenticate to GCP (Legacy)
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
           service_account: ${{ secrets.GCP_SA_KEY }}  # JSON key

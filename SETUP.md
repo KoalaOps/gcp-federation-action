@@ -289,7 +289,7 @@ jobs:
     
     steps:
       - name: Authenticate to GCP
-        uses: your-org/gcp-federation-action@v1
+        uses: KoalaOps/gcp-federation-action@v1
         with:
           gcp_project_id: ${{ secrets.GCP_PROJECT_ID }}
           gcp_project_number: ${{ secrets.GCP_PROJECT_NUMBER }}
